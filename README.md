@@ -35,20 +35,24 @@ Orden de Encendido (paso a paso, puede llegar y copiar ):
 1. Levantar VM3 (aca esta el nameserver, por eso es la primera)
 ssh dist@dist067.inf.santiago.usm.cl
 cd Grupo17-Lab4
+cd Grupo17-Lab4   (dos veces por que se creo una carpeta en el server)
 sudo make docker-VM3
 
-2. Levantar VM2 (aca esta rabbitmq, broker, datanode1 y el coordinador)
+3. Levantar VM2 (aca esta rabbitmq, broker, datanode1 y el coordinador)
 ssh dist@dist066.inf.santiago.usm.cl
+cd Grupo17-Lab4
 cd Grupo17-Lab4
 sudo make docker-VM2
 
-3. Levantar VM4 (aca esta la procesadora 3, datanode3 y los comensales)
+5. Levantar VM4 (aca esta la procesadora 3, datanode3 y los comensales)
 ssh dist@dist068.inf.santiago.usm.cl
+cd Grupo17-Lab4
 cd Grupo17-Lab4
 sudo make docker-VM4
 
-4. Levantar VM1 (aca parte la ingesta desde la bd)
+7. Levantar VM1 (aca parte la ingesta desde la bd)
 ssh dist@dist065.inf.santiago.usm.cl
+cd Grupo17-Lab4
 cd Grupo17-Lab4
 sudo make docker-VM1
 

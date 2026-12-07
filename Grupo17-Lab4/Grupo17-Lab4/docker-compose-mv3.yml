@@ -1,0 +1,80 @@
+version: '3.8'
+services:
+  nameserver:
+    build:
+      context: .
+      dockerfile: nameserver/Dockerfile
+    container_name: nameserver
+    ports:
+      - "50050:50050"
+    restart: unless-stopped
+
+  procesadora2:
+    build:
+      context: .
+      dockerfile: procesadores/Dockerfile
+    container_name: procesadora2
+    environment:
+      - PROCESADORA_ID=2
+      - PROCESADORA_PORT=50062
+      # IP de la máquina (VM3) (dan si esto no funciona cambiala)
+      - PROCESADORA_HOST=${MV3_IP:-10.35.168.77}
+      # IP del NameServer (que también es en esta misma VM3)
+      - NAMESERVER_ADDR=${NAMESERVER_ADDR:-10.35.168.77:50050}
+      - DATANODE_TIMEOUT_MS=${DATANODE_TIMEOUT_MS:-3000}
+    ports:
+      - "50062:50062"
+    depends_on:
+      - nameserver
+    restart: unless-stopped
+
+  datanode2:
+    build:
+      context: .
+      dockerfile: datanode/Dockerfile
+    container_name: datanode2
+    environment:
+      - DATANODE_ID=2
+      - GRPC_PORT=50072
+      # IP de la máquina (VM3) + puerto publicado
+      - PUBLIC_ADDR=${MV3_IP:-10.35.168.77}:50072
+      - NAMESERVER_ADDR=${NAMESERVER_ADDR:-10.35.168.77:50050}
+      - DATA_DIR=/data
+      - GOSSIP_INTERVAL_MS=${GOSSIP_INTERVAL_MS:-2000}
+    ports:
+      - "50072:50072"
+    volumes:
+      - ./datos/dn2:/data
+    depends_on:
+      - nameserver
+    restart: unless-stopped
+
+  panel1:
+    build:
+      context: .
+      dockerfile: panel/Dockerfile
+    container_name: panel1
+    environment:
+      - PANEL_ID=1
+      - NAMESERVER_ADDR=${NAMESERVER_ADDR:-10.35.168.77:50050}
+      - CANTIDAD_PEDIDOS=${CANTIDAD_PEDIDOS:-8}
+      - INTERVALO_CONSULTA_SEG=${INTERVALO_CONSULTA_SEG:-3}
+      - GRPC_TIMEOUT_MS=${PANEL_GRPC_TIMEOUT_MS:-20000}
+    depends_on:
+      - nameserver
+    restart: unless-stopped
+
+  panel2:
+    build:
+      context: .
+      dockerfile: panel/Dockerfile
+    container_name: panel2
+    environment:
+      - PANEL_ID=2
+      - NAMESERVER_ADDR=${NAMESERVER_ADDR:-10.35.168.77:50050}
+      - CANTIDAD_PEDIDOS=${CANTIDAD_PEDIDOS:-8}
+      - INTERVALO_CONSULTA_SEG=${INTERVALO_CONSULTA_SEG:-3}
+      - GRPC_TIMEOUT_MS=${PANEL_GRPC_TIMEOUT_MS:-20000}
+    depends_on:
+      - nameserver
+    restart: unless-stopped

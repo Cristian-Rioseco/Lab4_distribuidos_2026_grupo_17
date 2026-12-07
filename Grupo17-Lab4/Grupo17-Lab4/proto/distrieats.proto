@@ -1,0 +1,259 @@
+syntax = "proto3";
+
+package distrieats;
+option go_package = "./proto";
+
+// =====================================================================
+// 1. SERVIDOR DE NOMBRES (sin cambios respecto al Lab 3)
+// =====================================================================
+service NameServer {
+  rpc Registrar (RegistroReq) returns (RegistroRes);
+  rpc Resolver (ResolverReq) returns (ResolverRes);
+  rpc Listar (ListarReq) returns (ListarRes);
+  rpc RenovarLease (HeartbeatReq) returns (HeartbeatRes);
+}
+
+message RegistroReq {
+  string nombre = 1;
+  string direccion = 2;
+}
+message RegistroRes {
+  bool exito = 1;
+}
+
+message ResolverReq {
+  string nombre = 1;
+}
+message ResolverRes {
+  string direccion = 1;
+  bool encontrado = 2;
+}
+
+message ListarReq {
+  string prefijo = 1;
+}
+message ListarRes {
+  map<string, string> nombres_direcciones = 1;
+}
+
+message HeartbeatReq {
+  string nombre = 1;
+}
+message HeartbeatRes {
+  bool renovado = 1;
+}
+
+// =====================================================================
+// 2. COORDINACIÓN (ALGORITMO BULLY - sin cambios respecto al Lab 3)
+// =====================================================================
+service CoordinacionBully {
+  rpc Eleccion (MensajeBully) returns (RespuestaBully);
+  rpc Coordinador (MensajeBully) returns (RespuestaBully);
+  rpc PingLider (PingReq) returns (PingRes);
+}
+
+message MensajeBully {
+  int32 id_origen = 1;
+}
+message RespuestaBully {
+  bool ok = 1;
+}
+message PingReq {
+  int32 id_origen = 1;
+}
+message PingRes {
+  bool activo = 1;
+}
+
+// =====================================================================
+// 3. FLUJO DE DATOS (BROKER -> LÍDER -> TRABAJADORAS -> DATANODES)
+// =====================================================================
+service ProcesamientoLider {
+  rpc EnviarLoteCrudo (LoteReq) returns (LoteRes);
+}
+
+service ProcesamientoTrabajadora {
+  rpc ProcesarSubLote (SubLoteReq) returns (SubLoteRes);
+}
+
+message Pedido {
+  string id_pedido = 1;
+  string cadena = 2;
+  string estado = 3;
+  string timestamp_emision = 4;
+  string evento_id = 5; // Ej: "TIEMPO_REAL:104" o "HISTORICO:5201"
+}
+
+message PedidoProcesado {
+  string id_pedido = 1;
+  string cadena = 2;
+  string estado = 3;
+  string timestamp_emision = 4;
+  string timestamp_procesamiento = 5;
+  string origen = 6;
+  string procesadora = 7;
+  string evento_id = 8;
+}
+
+message LoteReq {
+  string lote_id = 1;
+  string origen = 2;
+  repeated Pedido pedidos = 3;
+}
+message LoteRes {
+  bool exito = 1;
+}
+
+message SubLoteReq {
+  string sublote_id = 1;
+  string origen = 2;
+  repeated Pedido pedidos = 3;
+}
+message SubLoteRes {
+  bool exito = 1;
+}
+
+message GuardarReq {
+  string sublote_id = 1;
+  repeated PedidoProcesado pedidos_procesados = 2;
+}
+message GuardarRes {
+  bool exito = 1;
+}
+
+
+// 4. ALMACENAMIENTO REPLICADO (DATANODES + RELOJES VECTORIALES + GOSSIP)
+
+service Almacenamiento {
+  // Escritura desde Procesadoras
+  rpc GuardarLoteProcesado (GuardarReq) returns (GuardarRes);
+
+  // Lectura y escritura versionada desde el Coordinador
+  rpc EscribirComensal (EscrituraComensalReq) returns (EscrituraComensalRes);
+  rpc LeerPedido (LeerPedidoReq) returns (LeerPedidoRes);
+  rpc ListarPedidos (ListarPedidosReq) returns (ListarPedidosRes);
+
+  // Sincronización entre réplicas (Gossip, Anti-entropía y Pull puntual)
+  rpc IntercambiarGossip (GossipReq) returns (GossipRes);
+  rpc SincronizarPedido (SyncPedidoReq) returns (SyncPedidoRes);
+}
+
+message RelojVectorial {
+  int64 d1 = 1;
+  int64 d2 = 2;
+  int64 d3 = 3;
+}
+
+message RegistroPedido {
+  string id_pedido = 1;
+  string cadena = 2;
+  string estado = 3;
+  string instruccion_entrega = 4;
+  int64 propina = 5;
+  string timestamp_emision = 6;
+  string timestamp_procesamiento = 7;
+  string origen = 8;
+  string procesadora = 9;
+  RelojVectorial reloj = 10;
+
+  // Metadatos para resolución determinista de conflictos concurrentes
+  int64 ts_instruccion = 11;       // UnixNano de la escritura
+  int32 replica_instruccion = 12;  // ID de réplica (1, 2 o 3) para desempate
+  int64 ts_propina = 13;           // UnixNano de la escritura
+  int32 replica_propina = 14;      // ID de réplica (1, 2 o 3) para desempate
+
+  // IDs de eventos y request_id ya aplicados sobre este pedido (idempotencia)
+  repeated string ids_aplicados = 15;
+}
+
+message EscrituraComensalReq {
+  string request_id = 1;
+  string cliente_id = 2;
+  string id_pedido = 3;
+  bool actualizar_instruccion = 4;
+  string instruccion_entrega = 5;
+  bool actualizar_propina = 6;
+  int64 propina = 7;
+}
+
+message EscrituraComensalRes {
+  bool exito = 1;
+  bool encontrado = 2;
+  string mensaje = 3;
+  RelojVectorial reloj = 4;
+  RegistroPedido pedido = 5;
+}
+
+message LeerPedidoReq {
+  string id_pedido = 1;
+  RelojVectorial version_minima = 2;
+}
+
+message LeerPedidoRes {
+  bool encontrado = 1;
+  bool version_insuficiente = 2; 
+  string mensaje = 3;
+  RegistroPedido pedido = 4;
+}
+
+message ListarPedidosReq {
+  int32 limite = 1;
+}
+
+message ListarPedidosRes {
+  repeated string ids_pedidos = 1;
+}
+
+message GossipReq {
+  int32 id_origen = 1;
+  bool es_anti_entropia = 2;
+  repeated RegistroPedido registros = 3;
+}
+
+message GossipRes {
+  int32 id_destino = 1;
+  repeated RegistroPedido registros = 2;
+}
+
+message SyncPedidoReq {
+  string id_pedido = 1;
+}
+
+message SyncPedidoRes {
+  bool encontrado = 1;
+  RegistroPedido pedido = 2;
+}
+
+
+// 5. COORDINADOR (GATEWAY DE CONSULTAS: RYW Y MONOTONIC READS)
+
+service Coordinador {
+  rpc LeerPedido (ConsultaPedidoReq) returns (ConsultaPedidoRes);
+  rpc ModificarPedido (EscrituraComensalReq) returns (EscrituraComensalRes);
+  rpc ListarPedidos (ListarPedidosReq) returns (ListarPedidosRes);
+  rpc ReportarValidacion (ValidacionReq) returns (ValidacionRes);
+}
+
+message ConsultaPedidoReq {
+  string cliente_id = 1;
+  string tipo_cliente = 2; // "COMENSAL" o "PANEL"
+  string id_pedido = 3;
+  RelojVectorial version_minima = 4;
+}
+
+message ConsultaPedidoRes {
+  bool exito = 1;
+  bool encontrado = 2;
+  string mensaje = 3;
+  RegistroPedido pedido = 4;
+}
+
+message ValidacionReq {
+  string cliente_id = 1;
+  string tipo_cliente = 2; // "COMENSAL" o "PANEL"
+  bool ok = 3;             // true = RYW/MR OK, false = VIOLADO
+}
+
+message ValidacionRes {
+  bool registrado = 1;
+}

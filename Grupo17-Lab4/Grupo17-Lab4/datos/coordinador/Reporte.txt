@@ -1,0 +1,14 @@
+Reporte de ejecucion - Coordinador
+Fecha: 2026-12-01 23:57:57
+
+Escrituras atendidas: 165
+Lecturas atendidas: 1421
+Redirecciones por caida de replicas: 5
+
+Validaciones Read Your Writes (Comensales):
+  RYW OK: 165
+  RYW VIOLADO: 0
+
+Validaciones Monotonic Reads (Paneles):
+  MR OK: 1090
+  MR VIOLADO: 0

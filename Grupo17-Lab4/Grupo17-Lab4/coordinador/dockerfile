@@ -1,0 +1,19 @@
+FROM golang:1.27-alpine AS builder
+
+WORKDIR /app
+
+COPY go.mod go.sum ./
+
+RUN go mod download
+
+COPY proto ./proto
+
+COPY coordinador ./coordinador
+
+RUN go build -o /coordinador ./coordinador
+
+FROM alpine:latest
+WORKDIR /root
+COPY --from=builder /coordinador ./coordinador
+
+CMD ["./coordinador"]

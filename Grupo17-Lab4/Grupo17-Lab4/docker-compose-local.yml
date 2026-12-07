@@ -1,0 +1,288 @@
+version: '3.8'
+
+services:
+
+  #INFRAESTRUCTURA BASE  (este docker es solo por si quieres hacerlo en tu computador, cuidado por que se puede lllenar)
+
+  bd-legada:
+    image: ghcr.io/felipemarchantvargas/distrieats-bd:1.0
+    container_name: local_bd-legada
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: local_rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    restart: unless-stopped
+
+  #DIRECTORIO Y ALMACENAMIENTO
+
+  nameserver:
+    build: 
+      context: .
+      dockerfile: nameserver/Dockerfile
+    container_name: local_nameserver
+    ports:
+      - "50050:50050"
+    restart: unless-stopped
+
+  datanode1:
+    build: 
+      context: .
+      dockerfile: datanode/Dockerfile
+    container_name: local_datanode1
+    environment:
+      - DATANODE_ID=1
+      - GRPC_PORT=50071
+      - PUBLIC_ADDR=datanode1:50071
+      - NAMESERVER_ADDR=nameserver:50050
+      - DATA_DIR=/data
+      - GOSSIP_INTERVAL_MS=2000
+    ports:
+      - "50071:50071"
+    volumes:
+      - ./datos/dn1:/data
+    depends_on:
+      - nameserver
+    restart: unless-stopped
+
+  datanode2:
+    build: 
+      context: .
+      dockerfile: datanode/Dockerfile
+    container_name: local_datanode2
+    environment:
+      - DATANODE_ID=2
+      - GRPC_PORT=50072
+      - PUBLIC_ADDR=datanode2:50072
+      - NAMESERVER_ADDR=nameserver:50050
+      - DATA_DIR=/data
+      - GOSSIP_INTERVAL_MS=2000
+    ports:
+      - "50072:50072"
+    volumes:
+      - ./datos/dn2:/data
+    depends_on:
+      - nameserver
+    restart: unless-stopped
+
+  datanode3:
+    build: 
+      context: .
+      dockerfile: datanode/Dockerfile
+    container_name: local_datanode3
+    environment:
+      - DATANODE_ID=3
+      - GRPC_PORT=50073
+      - PUBLIC_ADDR=datanode3:50073
+      - NAMESERVER_ADDR=nameserver:50050
+      - DATA_DIR=/data
+      - GOSSIP_INTERVAL_MS=2000
+    ports:
+      - "50073:50073"
+    volumes:
+      - ./datos/dn3:/data
+    depends_on:
+      - nameserver
+    restart: unless-stopped
+
+  #PROCESAMIENTO
+  procesadora1:
+    build: 
+      context: .
+      dockerfile: procesadores/Dockerfile
+    container_name: local_procesadora1
+    environment:
+      - PROCESADORA_ID=1
+      - PROCESADORA_PORT=50061
+      - PROCESADORA_HOST=procesadora1
+      - NAMESERVER_ADDR=nameserver:50050
+      - DATANODE_TIMEOUT_MS=3000
+    depends_on:
+      - nameserver
+    restart: unless-stopped
+
+  procesadora2:
+    build: 
+      context: .
+      dockerfile: procesadores/Dockerfile
+    container_name: local_procesadora2
+    environment:
+      - PROCESADORA_ID=2
+      - PROCESADORA_PORT=50062
+      - PROCESADORA_HOST=procesadora2
+      - NAMESERVER_ADDR=nameserver:50050
+      - DATANODE_TIMEOUT_MS=3000
+    depends_on:
+      - nameserver
+    restart: unless-stopped
+
+  procesadora3:
+    build: 
+      context: .
+      dockerfile: procesadores/Dockerfile
+    container_name: local_procesadora3
+    environment:
+      - PROCESADORA_ID=3
+      - PROCESADORA_PORT=50063
+      - PROCESADORA_HOST=procesadora3
+      - NAMESERVER_ADDR=nameserver:50050
+      - DATANODE_TIMEOUT_MS=3000
+    depends_on:
+      - nameserver
+    restart: unless-stopped
+
+  #CAPA DE INTERMEDIACIÓN 
+
+  broker:
+    build: 
+      context: .
+      dockerfile: broker/Dockerfile
+    container_name: local_broker
+    environment:
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+      - NAMESERVER_ADDR=nameserver:50050
+    depends_on:
+      - rabbitmq
+      - nameserver
+    restart: unless-stopped
+
+  #EXTRACCIÓN
+
+  cliente:
+    build: 
+      context: .
+      dockerfile: cliente/Dockerfile
+    container_name: local_cliente
+    environment:
+      - DB_HOST=bd-legada
+      - DB_USER=distrieats_lector
+      - DB_PASS=lector_lab3_2026
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      - bd-legada
+      - rabbitmq
+    restart: on-failure
+
+  extractor:
+    build: 
+      context: .
+      dockerfile: extractor/Dockerfile
+    container_name: local_extractor
+    environment:
+      - DB_HOST=bd-legada
+      - DB_USER=distrieats_lector
+      - DB_PASS=lector_lab3_2026
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      - bd-legada
+      - rabbitmq
+    restart: on-failure
+
+  #COORDINADOR
+
+  coordinador:
+    build:
+      context: .
+      dockerfile: coordinador/Dockerfile
+    container_name: local_coordinador
+    environment:
+      - COORDINADOR_PORT=50080
+      - COORDINADOR_HOST=coordinador
+      - NAMESERVER_ADDR=nameserver:50050
+      - REPORT_DIR=/data
+      - SESSION_TTL_SEG=60
+      - READ_TIMEOUT_MS=15000
+    ports:
+      - "50080:50080"
+    volumes:
+      - ./datos/coordinador:/data
+    depends_on:
+      - nameserver
+      - datanode1
+      - datanode2
+      - datanode3
+    restart: unless-stopped
+
+  #COMENSALES 
+
+  comensal1:
+    build:
+      context: .
+      dockerfile: comensal/Dockerfile
+    container_name: local_comensal1
+    environment:
+      - COMENSAL_ID=1
+      - NAMESERVER_ADDR=nameserver:50050
+      - INTERVALO_CICLO_SEG=4
+      - POOL_PEDIDOS=15
+    depends_on:
+      - nameserver
+      - coordinador
+    restart: unless-stopped
+
+  comensal2:
+    build:
+      context: .
+      dockerfile: comensal/Dockerfile
+    container_name: local_comensal2
+    environment:
+      - COMENSAL_ID=2
+      - NAMESERVER_ADDR=nameserver:50050
+      - INTERVALO_CICLO_SEG=4
+      - POOL_PEDIDOS=15
+    depends_on:
+      - nameserver
+      - coordinador
+    restart: unless-stopped
+
+  comensal3:
+    build:
+      context: .
+      dockerfile: comensal/Dockerfile
+    container_name: local_comensal3
+    environment:
+      - COMENSAL_ID=3
+      - NAMESERVER_ADDR=nameserver:50050
+      - INTERVALO_CICLO_SEG=4
+      - POOL_PEDIDOS=15
+    depends_on:
+      - nameserver
+      - coordinador
+    restart: unless-stopped
+
+  #PANELES DE SEGUIMIENTO 
+
+  panel1:
+    build:
+      context: .
+      dockerfile: panel/Dockerfile
+    container_name: local_panel1
+    environment:
+      - PANEL_ID=1
+      - NAMESERVER_ADDR=nameserver:50050
+      - CANTIDAD_PEDIDOS=8
+      - INTERVALO_CONSULTA_SEG=3
+    depends_on:
+      - nameserver
+      - coordinador
+    restart: unless-stopped
+
+  panel2:
+    build:
+      context: .
+      dockerfile: panel/Dockerfile
+    container_name: local_panel2
+    environment:
+      - PANEL_ID=2
+      - NAMESERVER_ADDR=nameserver:50050
+      - CANTIDAD_PEDIDOS=8
+      - INTERVALO_CONSULTA_SEG=3
+    depends_on:
+      - nameserver
+      - coordinador
+    restart: unless-stopped
